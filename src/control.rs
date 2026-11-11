@@ -146,6 +146,23 @@ pub fn send(path: &Path, request: &str) -> std::io::Result<String> {
     Ok(line.trim_end().to_string())
 }
 
+/// `send` with ONE deadline over everything, the connect included (a daemon whose accept queue is full would block
+/// `connect` for good). The request runs on a helper thread; when the time is up the caller moves on and the thread ends
+/// with the process. Used by the Sunshine hook, which must never hold a stream back.
+pub fn send_within(path: &Path, request: &str, total: Duration) -> std::io::Result<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (path, request) = (path.to_path_buf(), request.to_string());
+    std::thread::spawn(move || {
+        let _ = tx.send(send(&path, &request));
+    });
+    rx.recv_timeout(total).unwrap_or_else(|_| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            format!("no answer within {total:?}"),
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

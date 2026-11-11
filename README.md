@@ -26,7 +26,9 @@ retried a bounded number of times when clck does not answer.
 ```console
 $ cwhr daemon [--desk-socket PATH] [--clck-control PATH] [--device dell-u4323qe]
 $ cwhr state            # {"ok":true,"presence":"away","reason":"...","kiosk":true,"delivered":true,"stream":false,...}
-$ cwhr stream on|off    # Sunshine's do/undo
+$ cwhr stream on|off    # Sunshine's do/undo: NEVER fails (Sunshine drops a stream whose do-command fails); a daemon that is
+                        # down or slower than one second (connect included) is reported on stderr and the
+                        # stream goes ahead
 $ cwhr pin away         # the human decides
 ```
 

@@ -8,6 +8,7 @@ use cwhr::desk::{self, Backoff};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::mpsc::channel;
+use std::time::Duration;
 
 struct Clck(PathBuf);
 impl KioskSink for Clck {
@@ -23,25 +24,53 @@ fn usage() -> ExitCode {
     ExitCode::from(2)
 }
 
-fn client(request: &str) -> ExitCode {
+/// One request to the daemon, the reply on stdout. `Err` carries the exit code: 2 without a runtime directory, 1 when
+/// nobody answered or the daemon refused.
+fn ask(request: &str, within: Option<Duration>) -> Result<(), u8> {
     let Some(path) = control::default_path() else {
         eprintln!("cwhr: no XDG_RUNTIME_DIR");
-        return ExitCode::from(2);
+        return Err(2);
     };
-    match control::send(&path, request) {
+    let reply = match within {
+        Some(total) => control::send_within(&path, request, total),
+        None => control::send(&path, request),
+    };
+    match reply {
         Ok(reply) => {
             println!("{reply}");
             if reply.contains(r#""ok":true"#) {
-                ExitCode::SUCCESS
+                Ok(())
             } else {
-                ExitCode::from(1)
+                Err(1)
             }
         }
         Err(e) => {
             eprintln!("cwhr: no daemon answered on {}: {e}", path.display());
-            ExitCode::from(1)
+            Err(1)
         }
     }
+}
+
+fn client(request: &str) -> ExitCode {
+    match ask(request, None) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(code) => ExitCode::from(code),
+    }
+}
+
+/// Sunshine's `do` / `undo` (`global_prep_cmd`). Sunshine abandons a stream whose `do` command fails, so this NEVER
+/// fails: a daemon that is down or slow (the request has one 250 ms deadline) is reported on stderr and the stream goes
+/// ahead. Fail-safe = present: cwhr must not be able to lock the human out of the streamed desktop. One second for
+/// everything (the connect too): the loop answers in microseconds, so anything slower is a daemon that is not working.
+fn hook(on: bool) -> ExitCode {
+    let within = Some(Duration::from_secs(1));
+    if ask(&format!(r#"{{"cmd":"stream","on":{on}}}"#), within).is_err() {
+        eprintln!(
+            "cwhr: stream {} was not recorded; the stream is not affected",
+            if on { "on" } else { "off" }
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 fn main() -> ExitCode {
@@ -53,8 +82,8 @@ fn main() -> ExitCode {
         .as_slice()
     {
         ["state"] => client(r#"{"cmd":"state"}"#),
-        ["stream", "on"] => client(r#"{"cmd":"stream","on":true}"#),
-        ["stream", "off"] => client(r#"{"cmd":"stream","on":false}"#),
+        ["stream", "on"] => hook(true),
+        ["stream", "off"] => hook(false),
         ["pin", s @ ("here" | "remote" | "away" | "auto")] => {
             client(&format!("{{\"cmd\":\"pin\",\"state\":\"{s}\"}}"))
         }

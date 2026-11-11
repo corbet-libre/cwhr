@@ -1,6 +1,6 @@
 [package]
 name = "cwhr"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "FSL-1.1-ALv2"
 description = "Where is the human? Presence for one physical machine, from the desk suite's verdicts and Sunshine streams (desk suite, layer 3)"

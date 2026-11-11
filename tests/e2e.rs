@@ -175,3 +175,57 @@ fn a_verdict_a_stream_and_a_pin_drive_the_kiosk() {
     assert!(reply.contains("\"ok\":false"), "{reply}");
     drop(guard);
 }
+
+/// Sunshine abandons a stream whose `do` command fails: the hook must succeed whatever state the daemon is in, quickly,
+/// while the operator's own commands keep telling the truth (`state` without a daemon fails).
+#[test]
+fn the_sunshine_hook_never_blocks_a_stream() {
+    let rt = std::env::temp_dir().join(format!("cwhr-hook-{}", std::process::id()));
+    std::fs::create_dir_all(&rt).unwrap();
+    let guard = Guard(None, rt.clone());
+    fn run(args: &[&str], runtime: Option<&Path>) -> (Option<i32>, Duration, String) {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_cwhr"));
+        c.args(args).env_remove("XDG_RUNTIME_DIR");
+        if let Some(r) = runtime {
+            c.env("XDG_RUNTIME_DIR", r);
+        }
+        let t = Instant::now();
+        let o = c.output().unwrap();
+        (
+            o.status.code(),
+            t.elapsed(),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    }
+
+    // no daemon: the hook succeeds and says so on stderr; the operator's `state` fails
+    for arg in ["on", "off"] {
+        let (code, _, err) = run(&["stream", arg], Some(&rt));
+        assert_eq!(code, Some(0), "stream {arg} without a daemon: {err}");
+        assert!(err.contains("not affected"), "{err}");
+    }
+    assert_eq!(run(&["state"], Some(&rt)).0, Some(1));
+
+    // no runtime directory at all: still the hook succeeds
+    assert_eq!(run(&["stream", "on"], None).0, Some(0));
+    assert_eq!(run(&["state"], None).0, Some(2));
+
+    // a daemon that accepts and never answers: the hook gives up at its own deadline and succeeds
+    let _stuck = {
+        let l = UnixListener::bind(rt.join("cwhr.sock")).unwrap();
+        thread::spawn(move || {
+            let mut held = Vec::new();
+            for c in l.incoming().flatten() {
+                held.push(c); // never read, never answered
+            }
+        })
+    };
+    let (code, took, err) = run(&["stream", "on"], Some(&rt));
+    assert_eq!(code, Some(0), "{err}");
+    assert!(took < Duration::from_millis(2500), "the hook took {took:?}");
+    assert!(err.contains("not affected"), "{err}");
+
+    // a usage error is still a usage error
+    assert_eq!(run(&["stream", "sideways"], Some(&rt)).0, Some(2));
+    drop(guard);
+}
