@@ -36,4 +36,4 @@ Sockets: `$XDG_RUNTIME_DIR/cwhr.sock` (0600; one JSON line per request, at most 
 face on the session bus (`ch.corbet.Cwhr1`, a state property and a signal) is not built yet: the socket's `state` is the
 interface until a second consumer needs the bus. Idle (here but idle) is a refinement for later; the idle lock is untouched.
 
-License: FSL-1.1-ALv2, see `LICENSE.md`.
+License: LGPL-3.0-only WITH LGPL-3.0-linking-exception, see `LICENSE.md`.
