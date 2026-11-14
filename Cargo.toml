@@ -4,7 +4,7 @@ version = "0.1.1"
 edition = "2021"
 license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 description = "Where is the human? Presence for one physical machine, from the desk suite's verdicts and Sunshine streams (desk suite, layer 3)"
-repository = "https://git.corbet.ch/corbet-fsl/cwhr"
+repository = "https://git.corbet.ch/corbet-libre/cwhr"
 
 [lib]
 name = "cwhr"
